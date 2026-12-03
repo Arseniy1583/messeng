@@ -60,7 +60,7 @@ class RSA:
 
     @staticmethod
     def read_public_pem(pem: str):
-        """Принимает PKCS#1 ('RSA PUBLIC KEY') и SPKI ('PUBLIC KEY'). Возвращает (n, e)."""
+        """Принимает PKCS#1 ('RSA PUBLIC KEY') и SPKI ('PUBLIC KEY'). Возвращает (e, n)."""
         der = _pem_to_der(pem)
 
         if "BEGIN RSA PUBLIC KEY" in pem:
@@ -81,7 +81,7 @@ class RSA:
             pos = 0
             n, pos = _read_int(body, pos)
             e, pos = _read_int(body, pos)
-            return n, e
+            return e, n
 
         raise ValueError("unknown PEM header")
 
@@ -103,7 +103,7 @@ class RSA:
             tag, inner, _ = _read_tlv(octet, 0)
             if tag != 0x30:
                 raise ValueError("expected SEQUENCE inside OCTET STRING")
-            der = inner
+            der = octet
         else:
             raise ValueError("unknown PEM header")
 
@@ -184,11 +184,9 @@ class RSA:
             n = p * q
             phi = (p - 1) * (q - 1)
 
-            # e = 65537
-            while True:
-                e = secrets.randbelow(phi - 4) + 3
-                if gcd(e, phi) == 1:
-                    break
+            e = 65537
+            if gcd(e, phi) != 1:
+                continue
                 
             try:
                 d = self._inverse(e, phi)
@@ -225,15 +223,16 @@ class RSA:
 
                 return
             except (OSError, ValueError, IndexError, KeyError) as exc:
-                print(f"[RSA] не удалось прочитать ключи из {self.keydir}: {exc!r}; генерирую новые")
-                # сбрасываем, чтобы не остаться с полу-ключами
-                self.public_key = None
-                self.private_key = None
+                raise ValueError(f"Не удалось прочитать RSA-ключи в {self.keydir}: {exc}") from exc
+        elif public_keypath.exists() or private_keypath.exists():
+            raise ValueError(f"Отсутствует один из RSA-ключей в {self.keydir}")
 
         self.public_key, self.private_key, p, q = self.generate_keypair(1024)
         with open(public_keypath, "w", encoding="utf-8") as f:
             f.write(self.public_pem(self.public_key))
-        with open(private_keypath, "w", encoding="utf-8") as f:
+        import os
+        fd = os.open(private_keypath, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(self.private_pem(self.public_key, self.private_key, p, q))
 
 

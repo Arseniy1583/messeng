@@ -26,6 +26,15 @@ class AES:
         self.Nb: int
         self.Nr: int
         self.Nk, self.Nb, self.Nr = versions[version]
+        self._cached_key = None
+        self._cached_schedule = None
+
+    def _schedule(self, key_bytes):
+        key = tuple(key_bytes)
+        if self._cached_key != key:
+            self._cached_schedule = self.key_expansion(list(key), self.Nk, self.Nb, self.Nr)
+            self._cached_key = key
+        return self._cached_schedule
 
     def encrypt(self, input_bytes: List[int], key_bytes: List[int]) -> List[Optional[int]]:
 
@@ -49,7 +58,7 @@ class AES:
                     state[r].append(input_bytes[r + ROWS * c])
 
             # Генерация расписания ключей
-            key_schedule: List[List[int]] = self.key_expansion(key_bytes=key_bytes, nk=self.Nk, nb=self.Nb, nr=self.Nr)
+            key_schedule: List[List[int]] = self._schedule(key_bytes)
 
             # XOR ключ и наше сообщение
             state = self.add_round_key(state=state, key_schedule=key_schedule, nb=self.Nb)
@@ -103,7 +112,7 @@ class AES:
                 for c in range(self.Nb):
                     state[r].append(cipher_bytes[r + ROWS * c])
 
-            key_schedule: List[List[int]] = self.key_expansion(key_bytes=key_bytes, nk=self.Nk, nb=self.Nb, nr=self.Nr)
+            key_schedule: List[List[int]] = self._schedule(key_bytes)
 
             state = self.add_round_key(state=state, key_schedule=key_schedule, round=self.Nr, nb=self.Nb)
 
@@ -227,6 +236,9 @@ class AES:
                     s: int = (key_schedule[row][col - nk]) ^ (tmp[row]) ^ (RCON[row][int(col / nk - 1)])
                     key_schedule[row].append(s)
 
+            elif nk > 6 and col % nk == 4:
+                for row in range(ROWS):
+                    key_schedule[row].append(key_schedule[row][col - nk] ^ SBOX[key_schedule[row][col - 1]])
             else:
                 # XOR из двух столбцов
                 for row in range(ROWS):

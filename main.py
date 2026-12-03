@@ -1,31 +1,23 @@
 import argparse
-import os
 import sys
 from pathlib import Path
 
-from PyQt5.QtWidgets import QMainWindow, QWidget, QApplication
-from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QPixmap
-
-from cypher.aes import AES
-from cypher.rsa import RSA
+from PyQt5.QtWidgets import QApplication
 from gui.main_window import MesMainWindow
 
-def main() -> int:
 
-    app = QApplication(sys.argv)
-
-    window = MesMainWindow()
+def main():
+    parser = argparse.ArgumentParser(description='Mesenj — локальный обмен сообщениями')
+    parser.add_argument('--port', type=int, default=5000, help='локальный TCP-порт приёма (по умолчанию 5000)')
+    parser.add_argument('--data-dir', type=Path, default=Path.home() / '.mesenj', help='каталог учётных записей и RSA-ключей')
+    args = parser.parse_args()
+    if not 1 <= args.port <= 65535:
+        parser.error('порт должен быть от 1 до 65535')
+    app = QApplication(sys.argv[:1])
+    window = MesMainWindow(data_dir=args.data_dir, port=args.port)
     window.show()
-
-    def shutdown():
-        # receiver.stop()
-        # receiver.wait(2000)        # даём потоку до 2 сек на выход
-        pass
-
-    app.aboutToQuit.connect(shutdown)
-
     return app.exec_()
+
 
 if __name__ == '__main__':
     sys.exit(main())

@@ -1,4 +1,5 @@
-import random
+import secrets
+from functools import lru_cache
 from typing import List
 
 
@@ -10,11 +11,11 @@ def gcd(a: int, b: int) -> int:
     return a
 
 
-def is_prime(n: int, k: int = 5) -> bool:
+def is_prime(n: int, k: int = 32) -> bool:
     """Вероятностный тест Миллера-Рабина для определения простоты числа
     Args:
         n: Проверяемое число
-        k: Количество раундов проверки (вероятность ложноположительного ответа = 1/k)"""
+        k: Количество раундов проверки (верхняя граница ошибки — 4**(-k))"""
     if n == 2 or n == 3:
         return True
     if n <= 1 or n % 2 == 0:
@@ -26,7 +27,7 @@ def is_prime(n: int, k: int = 5) -> bool:
         s //= 2
 
     for _ in range(k):
-        a = random.randint(2, n - 2)
+        a = secrets.randbelow(n - 3) + 2
         x = pow(a, s, n)
 
         if x == 1 or x == n - 1:
@@ -46,7 +47,7 @@ def gen_prime(bit_length: int = 128) -> int:
     Args:
         bit_length: Необходимое число разрядов в простом числе"""
     while True:
-        a = random.getrandbits(bit_length)
+        a = secrets.randbits(bit_length) | (1 << (bit_length - 1)) | 1
         if is_prime(a):
             return a
 
@@ -80,6 +81,7 @@ def right_shift(array: List[int], shift: int) -> List[int]:
     return res
 
 
+@lru_cache(maxsize=2048)
 def galois_multiply(num: int, factor: int) -> int:
     """Функция умножения числа num на константу factor в поле Галуа (256).
 
