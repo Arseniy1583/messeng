@@ -41,7 +41,6 @@ def yield_chacha20_xor_stream(key, iv, position=0):
     ctx[4:12] = struct.unpack('<8L', key)
     ctx[12] = position & 0xffffffff
     ctx[13:16] = struct.unpack('<3L', iv)
-    print(' '.join(f'{w:08x}' for w in ctx))
     while True:
         x = list(ctx)
         for _ in range(10):
@@ -55,7 +54,9 @@ def yield_chacha20_xor_stream(key, iv, position=0):
             quarter_round(x, 3, 4,  9, 14)
         for c in struct.pack('<16L', *((x[i] + ctx[i]) & 0xffffffff for i in range(16))):
             yield c
-        ctx[12] = (ctx[12] + 1) & 0xffffffff
+        if ctx[12] == 0xffffffff:
+            raise ValueError("ChaCha20 counter exhausted")
+        ctx[12] += 1
 
 
 def chacha20_encrypt(data, key, iv=None, position=0):
@@ -66,7 +67,7 @@ def chacha20_encrypt(data, key, iv=None, position=0):
     if len(key) != 32:
         raise ValueError('key must be exactly 32 bytes')
     if iv is None:
-        iv = b'\0' * 12
+        raise ValueError('iv must be supplied and unique for each key')
     if not isinstance(iv, bytes):
         raise TypeError('iv must be bytes')
     if len(iv) != 12:

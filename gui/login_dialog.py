@@ -1,38 +1,47 @@
 from PyQt5.QtWidgets import QDialog, QLineEdit, QPushButton, QVBoxLayout, QHBoxLayout, QLabel, QMessageBox
-import hashlib
-from db.db_handler import DBHandler
+
 
 class LoginDialog(QDialog):
-    AUTHORIZED = 1
-    ANONYMOUS = 2
-    REJECTED = 0
-    def __init__(self, parent = None, db_handler: DBHandler = None):
+    def __init__(self, parent=None, db_handler=None):
         super().__init__(parent)
-        self.textName = QLineEdit(self)
-        self.textPass = QLineEdit(self)
-        self.button_login = QPushButton('Login', self)
-        self.skip_login = QPushButton("Continue without login")
-        self.button_login.clicked.connect(self.handleLogin)
-        self.skip_login.clicked.connect(self.skipLogin)
+        self.setWindowTitle('Вход в Mesenj')
         self.db = db_handler
-        name = QLabel("Welcome to Mesenj")
+        self.username = None
+        self.textName = QLineEdit()
+        self.textName.setPlaceholderText('Имя пользователя')
+        self.textName.setMaxLength(64)
+        self.textPass = QLineEdit()
+        self.textPass.setPlaceholderText('Пароль')
+        self.textPass.setEchoMode(QLineEdit.Password)
+        self.textPass.returnPressed.connect(self.handleLogin)
+        login = QPushButton('Войти')
+        register = QPushButton('Создать аккаунт')
+        anonymous = QPushButton('Продолжить без входа')
+        login.clicked.connect(self.handleLogin)
+        register.clicked.connect(self.handleRegister)
+        anonymous.clicked.connect(self.accept)
         layout = QVBoxLayout(self)
-        buttons_layout = QHBoxLayout(self)
-        layout.addWidget(name)
+        layout.addWidget(QLabel('Войдите, чтобы отправлять сообщения. Приём доступен всем.'))
         layout.addWidget(self.textName)
         layout.addWidget(self.textPass)
-        buttons_layout.addWidget(self.button_login)
-        buttons_layout.addWidget(self.skip_login)
-        layout.addLayout(buttons_layout)
+        buttons = QHBoxLayout()
+        buttons.addWidget(login)
+        buttons.addWidget(register)
+        layout.addLayout(buttons)
+        layout.addWidget(anonymous)
 
     def handleLogin(self):
-        password = self.textPass.text()
-        passhash = hashlib.sha256(password.encode())
-        hexdigest = passhash.hexdigest()
-        if self.db.check_user(self.textName.text(), passhash):
-            self.done(self.AUTHORIZED)
+        username = self.textName.text().strip()
+        if self.db.check_user(username, self.textPass.text()):
+            self.username = username
+            self.accept()
         else:
-            QMessageBox.warning(self, "Login failed", "Wrong username or password")
+            QMessageBox.warning(self, 'Ошибка входа', 'Неверное имя пользователя или пароль.')
 
-    def skipLogin(self):
-        self.done(self.ANONYMOUS)
+    def handleRegister(self):
+        try:
+            self.username = self.db.register_user(self.textName.text(), self.textPass.text())
+        except ValueError as exc:
+            QMessageBox.warning(self, 'Ошибка регистрации', str(exc))
+            return
+        self.accept()

@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+.venv/
+.keys/
+*.sqlite3
+private_rsa.pem
+keys-init.sqlite3*
