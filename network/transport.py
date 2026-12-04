@@ -19,20 +19,20 @@ TIMEOUT = 120
 
 
 def _dump(obj):
-    return json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    return json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8')  # превратить в json
 
 
-def _b64(data):
+def _b64(data):  # закодировать в base64-строку
     return base64.b64encode(data).decode('ascii')
 
 
-def _unb64(data):
+def _unb64(data):  # декодировать из base64-строки
     if not isinstance(data, str):
         raise ValueError('Ожидалась строка base64')
     return base64.b64decode(data, validate=True)
 
 
-def _read_exact(sock, length):
+def _read_exact(sock, length):  # прочитать 65536 или меньше байт, которые придут по сокету
     chunks = bytearray()
     while len(chunks) < length:
         data = sock.recv(min(65536, length - len(chunks)))
@@ -63,14 +63,14 @@ def _validate_message(message):
     if not isinstance(message, dict):
         raise ValueError('Неверный формат содержимого')
     username, text, image = message.get('username'), message.get('text'), message.get('image')
-    if not isinstance(username, str) or not username.strip() or len(username) > 64:
+    if not isinstance(username, str) or not username.strip() or len(username) > 64:  # проверка имени пользователя на длину и что это строка
         raise ValueError('Неверное имя пользователя')
-    if not isinstance(text, str) or len(text.encode('utf-8')) > MAX_TEXT:
+    if not isinstance(text, str) or len(text.encode('utf-8')) > MAX_TEXT:  # длины текста
         raise ValueError('Текст слишком велик или имеет неверный формат')
-    raw_image = _unb64(image)
-    if len(raw_image) > MAX_IMAGE:
+    raw_image = _unb64(image)  # превратить изображение в байты
+    if len(raw_image) > MAX_IMAGE:  # размера изображения
         raise ValueError('Изображение слишком велико')
-    if not text.strip() and not raw_image:
+    if not text.strip() and not raw_image:  # на пустоту
         raise ValueError('Пустое сообщение')
     return {'username': username, 'text': text, 'image': raw_image}
 
@@ -78,23 +78,23 @@ def _validate_message(message):
 def make_packet(username, text, image, algorithm, public_key):
     content = {'username': username, 'text': text, 'image': _b64(image)}
     _validate_message(content)
-    payload = _dump(content)
-    plain = struct.pack('!I', crc32(payload)) + payload
+    payload = _dump(content)  # превратить в json
+    plain = struct.pack('!I', crc32(payload)) + payload  # упаковать crc32 сумму и содержимое
     key = secrets.token_bytes(32)
     if algorithm == 'AES-256-CBC':
         iv = secrets.token_bytes(16)
-        encrypted = aes_cbc_encrypt(plain, key, iv)
+        encrypted = aes_cbc_encrypt(plain, key, iv)  # если выбран блочный шифр AES, то закодировать им
     elif algorithm == 'ChaCha20':
         iv = secrets.token_bytes(12)
-        encrypted = chacha20_encrypt(plain, key, iv)
+        encrypted = chacha20_encrypt(plain, key, iv)  # иначе поточным ChaCha20
     else:
         raise ValueError('Неизвестный алгоритм')
-    mac = hmac.new(key, algorithm.encode('ascii') + iv + encrypted, hashlib.sha256).digest()
+    mac = hmac.new(key, algorithm.encode('ascii') + iv + encrypted, hashlib.sha256).digest()  # сформировать содержимое для tcp-пакета
     return {'version': 1, 'algorithm': algorithm, 'key': _b64(rsa_wrap(key, public_key)),
             'iv': _b64(iv), 'data': _b64(encrypted), 'mac': _b64(mac)}
 
 
-def open_packet(packet, private_key):
+def open_packet(packet, private_key):  # аналогично отправке, но в обратном направлении. Получение пакета
     if packet.get('version') != 1:
         raise ValueError('Неподдерживаемая версия протокола')
     algorithm = packet.get('algorithm')
@@ -120,20 +120,20 @@ def open_packet(packet, private_key):
 
 
 def send_message(host, port, username, text, image, algorithm):
-    with socket.create_connection((host, port), timeout=TIMEOUT) as sock:
+    with socket.create_connection((host, port), timeout=TIMEOUT) as sock:  # через сокет подключиться к адресу:порту
         sock.settimeout(TIMEOUT)
-        hello = read_frame(sock)
+        hello = read_frame(sock)  # прочитать приветствие после подключение
         if hello.get('version') != 1:
             raise ValueError('Несовместимый протокол')
         try:
-            e, n = int(hello['e'], 16), int(hello['n'], 16)
+            e, n = int(hello['e'], 16), int(hello['n'], 16)  # проверить совместимость ключей
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError('Неверный открытый ключ') from exc
         if e < 3 or e % 2 == 0 or not 2047 <= n.bit_length() <= 4096:
             raise ValueError('Недопустимый открытый ключ RSA')
-        packet = make_packet(username, text, image, algorithm, (e, n))
-        send_frame(sock, packet)
-        response = read_frame(sock)
+        packet = make_packet(username, text, image, algorithm, (e, n))  # собрать TCP-пакет для отправки
+        send_frame(sock, packet)  # отправить
+        response = read_frame(sock)  # прочитать статус
         if response.get('status') != 'ok':
             raise ValueError('Получатель отклонил сообщение: ' + str(response.get('error', 'неизвестная ошибка')))
 
@@ -141,7 +141,7 @@ def send_message(host, port, username, text, image, algorithm):
 class MessageServer:
     def __init__(self, host, port, rsa, on_message, on_error):
         self.rsa, self.on_message, self.on_error = rsa, on_message, on_error
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)  # настройка сокета-слушателя
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             self.sock.bind((host, port))
@@ -152,10 +152,10 @@ class MessageServer:
             raise
         self.port = self.sock.getsockname()[1]
         self.stopped = threading.Event()
-        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread = threading.Thread(target=self._run, daemon=True)  # сохранение сокета-слушателя в отдельном потоке
 
     def start(self):
-        self.thread.start()
+        self.thread.start()  # запуск потока с сокетом-слушателем
 
     def stop(self):
         self.stopped.set()
@@ -164,12 +164,12 @@ class MessageServer:
     def _run(self):
         while not self.stopped.is_set():
             try:
-                conn, address = self.sock.accept()
+                conn, address = self.sock.accept()  # если что-то пришло
             except socket.timeout:
                 continue
             except OSError:
                 break
-            threading.Thread(target=self._handle, args=(conn, address), daemon=True).start()
+            threading.Thread(target=self._handle, args=(conn, address), daemon=True).start()  # обработать в _handle
 
     def _handle(self, conn, address):
         with conn:
@@ -178,8 +178,8 @@ class MessageServer:
                 e, n = self.rsa.public_key
                 send_frame(conn, {'version': 1, 'e': format(e, 'x'), 'n': format(n, 'x')})
                 message = open_packet(read_frame(conn), self.rsa.private_key)
-                self.on_message(message, address)
-                send_frame(conn, {'status': 'ok'})
+                self.on_message(message, address)  # если получили сообщение, вызвать _received из MainWindow (248)
+                send_frame(conn, {'status': 'ok'})  # отправить ОК
             except Exception as exc:
                 self.on_error(f'Ошибка приёма от {address[0]}: {exc}')
                 try:
